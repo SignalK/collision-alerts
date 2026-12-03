@@ -89,7 +89,8 @@ export const ConfigSchema = Type.Object({
   whileMoored: Type.Enum(['normal', 'harbour', 'silent'], {
     type: 'string',
     title: '• When you are moored at your berth',
-    description: '*(Your boat is stopped and the signalk-autostate plugin reports it as moored.)*',
+    description:
+      '*(Your boat is stopped and the Automatic Vessel State plugin reports it as moored.)*',
     enumNames: ['Alarms as usual', 'Only for boats coming straight at you', 'No alarms'],
     default: 'normal'
   }),

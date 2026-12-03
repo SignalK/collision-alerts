@@ -12,6 +12,7 @@ Install **Collision Alerts** from the App Store. It starts by itself with the Co
 - **Had the older `signalk-collision-alerts` plugin?** Uninstall it, or every alarm comes twice. Its settings don't carry over.
 - **Have radar or a camera?** Also install **Target Fusion** from the App Store. A boat seen on both AIS and radar then raises one alarm, not two.
 - **Have S-57 (ENC) charts?** Serve them with **Charts Provider Simple** 2.22 or later from the App Store. A boat that could reach you only across charted land, such as one behind a headland or an island, then raises nothing, within the limits under **Behind land** below. There is nothing to set up.
+- **Want fewer alarms at your berth or at anchor?** Also install **Automatic Vessel State** from the App Store. It sets your boat's navigation state, which **When you are moored at your berth** and **When you are at anchor** read. It reports anchored while an anchor position is set, for example by an anchor alarm.
 
 ## Settings
 
@@ -27,7 +28,7 @@ A boat that does not cross ahead of you, or any boat while you are stopped, rais
 
 **When should alarms be quiet?** Alarms are always on unless you choose otherwise:
 
-- **When you are moored at your berth**: _Alarms as usual_, _Only for boats coming straight at you_ (every boat gets the harbour distances) or _No alarms_. Read from your boat's navigation state, set by signalk-autostate.
+- **When you are moored at your berth**: _Alarms as usual_, _Only for boats coming straight at you_ (every boat gets the harbour distances) or _No alarms_. Read from your boat's navigation state, set by Automatic Vessel State.
 - **When you are at anchor**: _Alarms as usual_ or _No alarms_. A boat dragging onto you raises nothing either: turn it on only if something else watches your anchorage.
 - **When you are inside any of these regions**: regions are areas you draw on the chart in Freeboard (or any app that saves regions). Draw one around each marina you use, entrance included, and tick it here: while you are inside it, you get no notifications, neither from your own movement nor from boats heading towards you.
 - **Pause button.** A KIP switch on `navigation.collisionAlerts.paused` (numeric): 1 stops all alarms for the minutes set here, 30 by default; 0 resumes. Alarms come back by themselves.
