@@ -24,6 +24,26 @@ function alert(level: CollisionAlert['level']): CollisionAlert {
   }
 }
 
+function withPositions(level: CollisionAlert['level']): CollisionAlert {
+  const plain = alert(level)
+  return {
+    ...plain,
+    data: {
+      ...plain.data,
+      cpaPositions: {
+        self: { latitude: 50, longitude: 1 },
+        target: { latitude: 50.001, longitude: 1 }
+      }
+    }
+  }
+}
+
+/** Past closest approach: no positions, as the evaluator sends it. */
+function passed(level: CollisionAlert['level']): CollisionAlert {
+  const plain = alert(level)
+  return { ...plain, data: { ...plain.data, tcpa: -5, cpaPositions: null } }
+}
+
 function fakeApp() {
   const notifications = {
     raise: vi.fn<NotificationsApi['raise']>(() => 'n1' as NotificationId),
@@ -65,6 +85,26 @@ describe('ManagedAlarmSink', () => {
     now = 11_000
     sink.set(ID, alert('warn'))
     expect(notifications.update).toHaveBeenCalledOnce()
+  })
+
+  it('sends dropped CPA positions at once, and their return at the refresh interval', () => {
+    const { app, notifications } = fakeApp()
+    let now = 0
+    const sink = new ManagedAlarmSink(app, () => now)
+    sink.set(ID, withPositions('alarm'))
+    now = 2_000
+    sink.set(ID, passed('alarm'))
+    expect(notifications.update).toHaveBeenCalledOnce()
+    expect(notifications.update.mock.calls[0][1].data).toMatchObject({ cpaPositions: null })
+    now = 4_000
+    sink.set(ID, withPositions('alarm'))
+    now = 6_000
+    sink.set(ID, passed('alarm'))
+    expect(notifications.update).toHaveBeenCalledOnce()
+    now = 12_000
+    sink.set(ID, withPositions('alarm'))
+    expect(notifications.update).toHaveBeenCalledTimes(2)
+    expect(notifications.update.mock.calls[1][1].data).toMatchObject(withPositions('alarm').data)
   })
 
   it('raises again when its notification was removed by the server', () => {
@@ -136,5 +176,17 @@ describe('DeltaAlarmSink', () => {
     expect(raised.path).toBe(`notifications.navigation.closestApproach.${ID}`)
     expect(raised.value).toMatchObject({ state: 'alarm', other: `vessels.${ID}` })
     expect(sentValue(handleMessage, 1).value).toMatchObject({ state: 'normal' })
+  })
+
+  it('sends dropped CPA positions at once', () => {
+    const { app, handleMessage } = fakeApp()
+    let now = 0
+    const sink = new DeltaAlarmSink(app, 'plugin', () => now)
+    sink.set(ID, withPositions('alarm'))
+    now = 2_000
+    sink.set(ID, withPositions('alarm'))
+    sink.set(ID, passed('alarm'))
+    expect(handleMessage).toHaveBeenCalledTimes(2)
+    expect(sentValue(handleMessage, 1).value).toMatchObject({ data: { cpaPositions: null } })
   })
 })

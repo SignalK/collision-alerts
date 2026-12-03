@@ -861,7 +861,10 @@ export class Evaluator {
         // A stopped target has no course; its COG is noise.
         targetCog: target.sog > 0 ? target.cog : null,
         targetSog: target.sog,
-        cpaPositions: { self: result.ownAtCpa, target: result.targetAtCpa }
+        // Past closest approach, the points are where the boats were then, and
+        // a chart that draws each boat's course to them shows a meeting already
+        // over.
+        cpaPositions: result.tcpa < 0 ? null : { self: result.ownAtCpa, target: result.targetAtCpa }
       }
     }
   }

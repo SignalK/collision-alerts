@@ -33,7 +33,8 @@ sensors raises one alarm.
 
 - **Alarm path and shape.** One alarm per target at
   `notifications.navigation.closestApproach.<targetId>` with
-  `data: { targetRef, source, cpa, tcpa, range, cpaPositions }`. Radar and
+  `data: { targetRef, source, cpa, tcpa, range, cpaPositions }`;
+  `cpaPositions` is `null` while `tcpa` is negative. Radar and
   camera sources are meant to publish the same shape, and Freeboard-SK locates
   the target through `data.targetRef`. Changing it is a breaking change.
 - **The `collisionAlerts` PropertyValue** is `{ evaluatesTargets: true }`
