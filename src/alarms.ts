@@ -66,12 +66,34 @@ export function notificationPath(targetId: string): Path {
 // per target per tick; the numbers only need refreshing this often.
 const DATA_REFRESH_MS = 10_000
 
+interface Sent {
+  level: AlertLevel
+  sentAt: number
+  withPositions: boolean
+}
+
+function sent(alert: CollisionAlert, now: number): Sent {
+  return { level: alert.level, sentAt: now, withPositions: alert.data.cpaPositions !== null }
+}
+
+/**
+ * A new level goes out at once, other data at the refresh interval. Dropped
+ * CPA positions go out at once too: until they do, a chart keeps drawing each
+ * boat's course to the positions last sent, which the boats have passed.
+ * Their return waits for the refresh, so while the level stays the same, TCPA
+ * noise around 0 adds at most one update per interval.
+ */
+function isDue(last: Sent, alert: CollisionAlert, now: number): boolean {
+  return (
+    last.level !== alert.level ||
+    now - last.sentAt >= DATA_REFRESH_MS ||
+    (last.withPositions && alert.data.cpaPositions === null)
+  )
+}
+
 /** Alerts through the server's Notifications API, so ack/silence/clear work everywhere. */
 export class ManagedAlarmSink implements AlarmSink {
-  private readonly active = new Map<
-    string,
-    { id: NotificationId; level: AlertLevel; sentAt: number }
-  >()
+  private readonly active = new Map<string, Sent & { id: NotificationId }>()
 
   constructor(
     private readonly app: ServerAPI,
@@ -94,12 +116,12 @@ export class ManagedAlarmSink implements AlarmSink {
     }
     const now = this.now()
     if (existing) {
-      if (existing.level === alert.level && now - existing.sentAt < DATA_REFRESH_MS) {
+      if (!isDue(existing, alert, now)) {
         return
       }
       try {
         this.app.notifications.update(existing.id, options)
-        this.active.set(targetId, { id: existing.id, level: alert.level, sentAt: now })
+        this.active.set(targetId, { id: existing.id, ...sent(alert, now) })
         return
       } catch {
         // Raising again while the old notification still stands would leave
@@ -116,7 +138,7 @@ export class ManagedAlarmSink implements AlarmSink {
       path: notificationPath(targetId),
       includeCreatedAt: true
     })
-    this.active.set(targetId, { id, level: alert.level, sentAt: now })
+    this.active.set(targetId, { id, ...sent(alert, now) })
   }
 
   clearAll(): void {
@@ -141,7 +163,7 @@ export class ManagedAlarmSink implements AlarmSink {
  * predate `data.targetRef` (Freeboard) able to locate the target.
  */
 export class DeltaAlarmSink implements AlarmSink {
-  private readonly active = new Map<string, { level: AlertLevel; sentAt: number }>()
+  private readonly active = new Map<string, Sent>()
 
   constructor(
     private readonly app: ServerAPI,
@@ -159,10 +181,10 @@ export class DeltaAlarmSink implements AlarmSink {
       }
       return
     }
-    if (existing && existing.level === alert.level && now - existing.sentAt < DATA_REFRESH_MS) {
+    if (existing && !isDue(existing, alert, now)) {
       return
     }
-    this.active.set(targetId, { level: alert.level, sentAt: now })
+    this.active.set(targetId, sent(alert, now))
     this.emit(targetId, {
       state: alert.level,
       method: ['visual', 'sound'],
