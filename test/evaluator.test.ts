@@ -546,6 +546,44 @@ describe('Evaluator', () => {
     expect(sink.calls[0][1]?.data).toMatchObject({ targetCog: null, targetSog: 0 })
   })
 
+  it('gives where both boats will be at closest approach', () => {
+    const { sink, ev } = setup()
+    // Head-on from 1 NM at 5 m/s each: they meet halfway.
+    ev.evaluate(own, { [OTHER]: vessel(50 + 1 / 60, 1, 180, 5) }, SELF, NOW)
+    const positions = sink.calls[0][1]?.data.cpaPositions as { self: LatLon; target: LatLon }
+    expect(positions.self.latitude).toBeCloseTo(50 + 0.5 / 60, 4)
+    expect(positions.target.latitude).toBeCloseTo(50 + 0.5 / 60, 4)
+  })
+
+  it('gives no closest-approach positions once it has passed, while its alarm is held', () => {
+    const { sink, ev } = setup()
+    // Head-on from 0.1 NM: closest approach in about 18 s.
+    ev.evaluate(own, { [OTHER]: vessel(50 + 0.1 / 60, 1, 180, 5) }, SELF, NOW)
+    const ahead = sink.calls[0][1]?.data.cpaPositions as { self: LatLon; target: LatLon }
+    expect(ahead.self.latitude).toBeGreaterThan(50)
+    expect(ahead.target.latitude).toBeCloseTo(ahead.self.latitude, 4)
+    // Now 10 m astern, going away.
+    ev.evaluate(own, { [OTHER]: vessel(50 - 10 / 1852 / 60, 1, 180, 5) }, SELF, NOW)
+    const [, held] = defined(sink.calls.at(-1))
+    expect(held?.level).toBe('alarm')
+    expect(held?.data.tcpa).toBeLessThan(0)
+    expect(held?.data.cpaPositions).toBeNull()
+  })
+
+  it('gives where we and a boat that stopped near us are now', () => {
+    const { sink, ev } = setup({ zones: PRESETS.harbour })
+    const anchored = defined(toTrack(vessel(50, 1, 0, 0), NOW, 360))
+    const north = 50 + 80 / 1852 / 60
+    ev.evaluate(anchored, { [OTHER]: vessel(north, 1, 180, 1) }, SELF, NOW)
+    // Stopped, it keeps its distance: closest approach is now.
+    ev.evaluate(anchored, { [OTHER]: vessel(north, 1, 180, 0.1) }, SELF, NOW)
+    const [, held] = defined(sink.calls.at(-1))
+    expect(held?.data.tcpa).toBe(0)
+    const positions = held?.data.cpaPositions as { self: LatLon; target: LatLon }
+    expect(positions.self.latitude).toBeCloseTo(50, 6)
+    expect(positions.target.latitude).toBeCloseTo(north, 6)
+  })
+
   it('raises one alarm per closing target and clears each independently', () => {
     const { sink, ev } = setup()
     // One dead ahead, one on the starboard bow, both closing.
