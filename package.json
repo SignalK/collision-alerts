@@ -32,7 +32,8 @@
     ],
     "recommends": [
       "signalk-target-fusion",
-      "signalk-charts-provider-simple"
+      "signalk-charts-provider-simple",
+      "@meri-imperiumi/signalk-autostate"
     ]
   },
   "files": [
