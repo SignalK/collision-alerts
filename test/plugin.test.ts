@@ -64,12 +64,13 @@ describe('plugin', () => {
       'collision-alerts',
       expect.objectContaining({ context: `vessels.${OTHER}` })
     )
+    const sentBeforeStop = handleMessage.mock.calls.length
     await plugin.stop()
     expect(notifications.clear).toHaveBeenCalledWith('n1')
-    expect(sentValue(handleMessage, -1)).toEqual({
-      path: 'navigation.closestApproach',
-      value: null
-    })
+    const sentOnStop = handleMessage.mock.calls
+      .slice(sentBeforeStop)
+      .flatMap(([, delta]) => delta.updates.flatMap((u) => ('values' in u ? u.values : [])))
+    expect(sentOnStop).toContainEqual({ path: 'navigation.closestApproach', value: null })
   })
 
   it('falls back to notification deltas when the server does not manage notifications', async () => {
@@ -396,6 +397,47 @@ describe('plugin paused', () => {
     vi.advanceTimersByTime(2 * 60_000)
     expect(notifications.raise).toHaveBeenCalledOnce()
     await plugin.stop()
+  })
+
+  it('declares the pause path event-driven, so stale data detection keeps it', async () => {
+    const { app } = fakeApp(true)
+    const setDefaultMetadata = vi.fn(() => Promise.resolve(true))
+    Object.assign(app, { setDefaultMetadata })
+    const plugin = createPlugin(app)
+    plugin.start({}, () => undefined)
+    expect(setDefaultMetadata).toHaveBeenCalledWith('navigation.collisionAlerts.paused', {
+      updateContract: 'event'
+    })
+    await plugin.stop()
+  })
+
+  it('starts on a server without setDefaultMetadata, and when declaring fails', async () => {
+    const { app } = fakeApp(true)
+    const plugin = createPlugin(app)
+    plugin.start({}, () => undefined)
+    await plugin.stop()
+    Object.assign(app, {
+      setDefaultMetadata: vi.fn(() => Promise.reject(new Error('write failed')))
+    })
+    plugin.start({}, () => undefined)
+    await vi.waitFor(() => {
+      expect(app.debug).toHaveBeenCalledWith(expect.stringContaining('event-driven failed'))
+    })
+    await plugin.stop()
+  })
+
+  it('empties the pause path on stop, since it never times out', async () => {
+    const { app, plugin, path, put } = setup()
+    put(1)
+    await plugin.stop()
+    const pauseValues = vi
+      .mocked(app.handleMessage)
+      .mock.calls.flatMap(([, delta]) =>
+        (delta.updates ?? []).flatMap((u) => ('values' in u ? u.values : []))
+      )
+      .filter((v) => v.path === path)
+      .map((v) => v.value)
+    expect(pauseValues).toEqual([0, 1, null])
   })
 
   it('resumes on a PUT of 0', async () => {

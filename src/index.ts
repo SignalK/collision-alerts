@@ -50,6 +50,9 @@ export default function (app: ServerAPI): Plugin {
   let pausedUntil = 0
   // The latest start()'s evaluation; a PUT runs it at once.
   let tick: (() => void) | undefined
+  // The pause path is event-driven and never times out, so stop() empties
+  // what start() published: no stopped plugin enforces a pause.
+  let pausePublished = false
   let evaluator: Evaluator | undefined
   const closestApproach = new ClosestApproachPublisher((context, value) => {
     const delta: Delta = {
@@ -147,6 +150,7 @@ export default function (app: ServerAPI): Plugin {
         regionTimer = setInterval(refresh, REGION_REFRESH_MS)
       }
       const publishPaused = (paused: boolean) => {
+        pausePublished = true
         app.handleMessage(PLUGIN_ID, {
           updates: [
             {
@@ -163,6 +167,17 @@ export default function (app: ServerAPI): Plugin {
           ]
         })
       }
+      // The pause stands until a PUT or its expiry changes it, so stale data
+      // detection must not null it in between. Before 2.38 the server reads
+      // updateContract only from its stored metadata, which setDefaultMetadata
+      // writes, not from a meta delta.
+      const setDefaultMetadata = (app as Partial<Pick<ServerAPI, 'setDefaultMetadata'>>)
+        .setDefaultMetadata
+      void setDefaultMetadata
+        ?.call(app, PAUSED_PATH, { updateContract: 'event' })
+        .catch((err: unknown) => {
+          app.debug(`declaring ${PAUSED_PATH} event-driven failed: ${String(err)}`)
+        })
       app.registerPutHandler('vessels.self', PAUSED_PATH, (_context, _path, value) => {
         if (value !== 0 && value !== 1) {
           return { state: 'COMPLETED', statusCode: 400, message: 'Send 1 to pause, 0 to resume' }
@@ -260,6 +275,12 @@ export default function (app: ServerAPI): Plugin {
       // announcement must be withdrawn even if a clear fails.
       try {
         closestApproach.clearAll()
+        if (pausePublished) {
+          pausePublished = false
+          app.handleMessage(PLUGIN_ID, {
+            updates: [{ values: [{ path: PAUSED_PATH as Path, value: null }] }]
+          })
+        }
       } finally {
         announce(false)
       }
